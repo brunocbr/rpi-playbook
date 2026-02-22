@@ -90,8 +90,10 @@
     # Artificial Intelligence & Data Science #
     ##########################################
 
-    - { role: jupyter-notebook, tags: [ai, jupyter-notebook]}
-    - { role: llamaindex, tags: [ai, llamaindex]}
+    - { role: jupyter-notebook, tags: [ai, jupyter-notebook] }
+    - { role: llamaindex, tags: [ai, llamaindex] }
+    - { role: chromadb, chromadb_port: "8000", chromadb_data: "/var/local/chromadb",
+        tags: [ai, chromadb] }
 
     #############################
     # External Storage & Docker #
@@ -100,6 +102,12 @@
     - { role: external-storage, tags: [external-storage],
         volume_uuid: 'fbec5597-30c0-4e52-8d2d-bb8bd1d54ab3', mount_point: "/mnt/external" }
     - { role: docker, tags: [docker], mount_point: "/mnt/external" }
+
+    #####################
+    # ESP32 Development #
+    #####################
+
+    - { role: fennel, tags: [esp32, fennel] }
 
     ############
     # Routines #

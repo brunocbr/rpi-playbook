@@ -1,0 +1,45 @@
+---
+- name: Update and install dependencies
+  apt:
+    update_cache: yes
+    name:
+      - python3
+      - python3-pip
+    state: latest
+
+- name: Install ChromaDB using pip3
+  pip:
+    name: chromadb
+    state: latest
+    virtualenv: "{{ venv_path }}"
+
+- name: Verify ChromaDB installation
+  command: "{{ venv_path }}/bin/python -c \"import chromadb\""
+  register: check_chromadb
+  ignore_errors: no
+
+- name: Create a systemd service file for ChromaDB
+  copy:
+    dest: /etc/systemd/system/chromadb.service
+    content: |
+      [Unit]
+      Description=ChromaDB Server
+      After=network.target
+
+      [Service]
+      User={{ ansible_user }}
+      ExecStart={{ venv_path }}/bin/chroma run --host localhost --port {{ chromadb_port }} --path {{ chromadb_data }}
+      Restart=always
+
+      [Install]
+      WantedBy=multi-user.target
+      mode: '0644'
+
+- name: Reload systemd to recognize the new service
+  command: systemctl daemon-reload
+
+- name: Start and enable ChromaDB service
+  systemd:
+    name: chromadb
+    state: started
+    enabled: yes
