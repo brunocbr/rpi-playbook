@@ -1,0 +1,87 @@
+---
+# tasks/main.yml
+# Target: Raspberry Pi (Debian-based)
+# Instala ferramentas básicas + Lua + Fennel
+
+- name: Ensure apt cache is up to date
+  become: true
+  apt:
+    update_cache: true
+    cache_valid_time: 3600
+
+# -----------------------
+# Ferramentas básicas
+# -----------------------
+
+- name: Install basic development tools
+  become: true
+  apt:
+    name:
+      - git
+      - build-essential
+      - cmake
+      - ninja-build
+      - pkg-config
+      - curl
+      - ca-certificates
+    state: present
+
+# -----------------------
+# Lua (host)
+# -----------------------
+
+- name: Install Lua
+  become: true
+  apt:
+    name:
+      - lua5.4
+      - lua5.4-dev
+    state: present
+
+- name: Ensure lua points to lua5.4
+  become: true
+  alternatives:
+    name: lua
+    path: /usr/bin/lua5.4
+
+- name: Verify Lua installation
+  command: lua -v
+  register: lua_version
+  changed_when: false
+
+# -----------------------
+# Fennel
+# -----------------------
+
+# Opção A (preferida): pacote da distro (se disponível)
+- name: Install Fennel from apt (if available)
+  become: true
+  apt:
+    name: fennel
+    state: present
+  register: fennel_apt
+  failed_when: false
+
+# Opção B: fallback oficial (binário Lua)
+- name: Install Fennel manually (fallback)
+  become: true
+  get_url:
+    url: https://fennel-lang.org/downloads/fennel-latest
+    dest: /usr/local/bin/fennel
+    mode: '0755'
+  when: fennel_apt is failed
+
+- name: Verify Fennel installation
+  command: fennel --version
+  register: fennel_version
+  changed_when: false
+
+# -----------------------
+# Debug output
+# -----------------------
+
+- name: Show installed versions
+  debug:
+    msg:
+      - "Lua: {{ lua_version.stdout | default(lua_version.stderr) }}"
+      - "Fennel: {{ fennel_version.stdout | default(fennel_version.stderr) }}"
