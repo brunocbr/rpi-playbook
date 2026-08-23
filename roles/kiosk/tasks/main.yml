@@ -19,7 +19,7 @@
       # bindsym $mod+Shift+q exec --no-startup-id "pkill X"
 
       # Launch Chromium in kiosk mode at startup
-      exec --no-startup-id "chromium-browser --noerrdialogs --disable-translate --disable-infobars --kiosk {{ kiosk_url | default('http://localhost:8001') }}"
+      exec --no-startup-id "chromium-browser --noerrdialogs --disable-translate --disable-infobars --password-store=basic --kiosk {{ kiosk_url | default('http://localhost:8001') }}"
 
       # Hide mouse cursor when idle
       exec --no-startup-id "unclutter"
