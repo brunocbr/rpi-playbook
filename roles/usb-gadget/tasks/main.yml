@@ -49,7 +49,7 @@
     ip4: "10.55.0.1/29"
     method4: shared 
     gw4: "172.20.10.1" # Gateway padrão do iPhone (não atrapalha o iPad)
-    route_metric4: 10
+    route_metric4: 1000 # deve ter menos prioridade do que wlan0
     state: present
     autoconnect: yes
 
