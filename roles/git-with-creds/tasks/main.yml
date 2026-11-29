@@ -7,7 +7,8 @@
   become: false
 
 - git:
-    repo: "https://{{ github_username|urlencode() }}:{{ github_password|urlencode() }}@github.com/brunocbr/{{ repo_name }}"
+    # credencial em ~/.git-credentials (role github-credentials), não na URL
+    repo: "https://github.com/brunocbr/{{ repo_name }}"
     dest: "{{ home_directory }}/src/{{ repo_name }}"
     update: yes
 

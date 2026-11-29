@@ -1,0 +1,6 @@
+---
+# Clones que tinham a credencial na URL; passam a usar ~/.git-credentials
+github_credential_clones:
+  - "{{ home_directory }}/.emacs.d/private"
+  - "{{ home_directory }}/src/bibs"
+  - "{{ home_directory }}/src/profile"

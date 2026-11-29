@@ -23,6 +23,7 @@
 
     - { role: apt-update, tags: [foundational, apt-update] }
     - { role: tailscale, tags: [foundational,  tailscale] }
+    - { role: github-credentials, tags: [foundational, github-credentials] }
     # Notas: clones git do prometheus (substituem seafile-client e sync-notify)
     - { role: notes-git, tags: [foundational, notes-git] }
     - { role: shell, tags: [foundational,  shell] }

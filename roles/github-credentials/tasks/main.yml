@@ -1,0 +1,62 @@
+---
+# Credencial do GitHub fora das URLs: fine-grained token (github_token, em
+# credentials.yml) em ~/.git-credentials, usado só para github.com.
+
+- name: Token configurado
+  assert:
+    that: github_token is defined and github_token | length > 0
+    fail_msg: Defina github_token (fine-grained, Contents read/write) em credentials.yml.
+    quiet: true
+  tags: github-credentials
+
+- name: Helper de credenciais para github.com
+  community.general.git_config:
+    scope: global
+    name: credential.https://github.com.helper
+    value: store
+  become: false
+  tags: github-credentials
+
+- name: Token em ~/.git-credentials (só o usuário lê)
+  lineinfile:
+    path: "{{ home_directory }}/.git-credentials"
+    regexp: '^https://[^@]*@github\.com/?$'
+    line: "https://{{ github_username | urlencode }}:{{ github_token }}@github.com"
+    create: true
+    mode: '0600'
+  become: false
+  no_log: true
+  tags: github-credentials
+
+- name: URL atual dos clones
+  command: git -C {{ item }} remote get-url origin
+  loop: "{{ github_credential_clones }}"
+  register: github_clone_urls
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  become: false
+  no_log: true
+  tags: github-credentials
+
+# A saída tem a credencial antiga: no_log, e o label mostra só o caminho
+- name: Tirar a credencial da URL
+  command: git -C {{ item.item }} remote set-url origin {{ item.stdout | regex_replace('//[^@/]+@', '//') }}
+  loop: "{{ github_clone_urls.results }}"
+  loop_control: { label: "{{ item.item }}" }
+  when: item.rc == 0 and item.stdout is search('//[^@/]+@')
+  become: false
+  no_log: true
+  tags: github-credentials
+
+- name: Acesso com o token novo
+  command: git -C {{ item.item }} ls-remote -q origin HEAD
+  loop: "{{ github_clone_urls.results }}"
+  loop_control: { label: "{{ item.item }}" }
+  when: item.rc == 0
+  environment:
+    GIT_TERMINAL_PROMPT: "0"
+  changed_when: false
+  check_mode: false
+  become: false
+  tags: github-credentials

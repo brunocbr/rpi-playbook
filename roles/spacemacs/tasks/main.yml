@@ -61,7 +61,8 @@
 
 - name: Clone private directory from repository
   git:
-    repo: "https://{{ github_username }}:{{ github_password }}@github.com/brunocbr/spacemacs-private.git"
+    # credencial em ~/.git-credentials (role github-credentials), não na URL
+    repo: "https://github.com/brunocbr/spacemacs-private.git"
     dest: "{{ spacemacs_install_dir }}/private"
     force: yes
     update: yes
