@@ -1,0 +1,16 @@
+---
+# Servidor git das notas (prometheus, via tailnet)
+notes_git_server: prometheus
+notes_git_host_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAJsY5UD8FeN7B42vl6S80HMHzMSCXfDWAvt0p9NZUA/"
+notes_git_key: "{{ home_directory }}/.ssh/id_ed25519_notes"
+notes_dir: "{{ home_directory }}/Notas"
+# repositório -> pasta correspondente na biblioteca Notas do Seafile
+notes_repos:
+  phi: Phi
+  alpha: Alpha
+  diario: Diário
+# links em ~ (como antes, com o Seafile)
+notes_links: [phi, alpha]
+notes_seafile_dir: "{{ home_directory }}/seafile/Notas"
+notes_git_name: "Bruno Conte"
+notes_git_email: "conteb@gmail.com"

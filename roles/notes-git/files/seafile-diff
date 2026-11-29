@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""Compara uma pasta do Seafile com um clone git. Sai com 1 se houver diferença.
+
+Uso: seafile-diff <pasta-seafile> <clone-git>
+Ignora o que o .gitignore do clone ignora; nomes comparados em NFC.
+"""
+import hashlib
+import os
+import subprocess
+import sys
+import unicodedata
+
+src, repo = sys.argv[1], sys.argv[2]
+
+
+def git(*args, stdin=None):
+    return subprocess.run(['git', '-C', repo, *args], input=stdin, capture_output=True).stdout
+
+
+def digest(path):
+    with open(path, 'rb') as f:
+        return hashlib.sha1(f.read()).hexdigest()
+
+
+tracked = set(p for p in git('ls-files', '-z').decode().split('\0') if p)
+files = {}
+for root, _, names in os.walk(src):
+    for n in names:
+        full = os.path.join(root, n)
+        if not os.path.islink(full):
+            files[unicodedata.normalize('NFC', os.path.relpath(full, src))] = full
+ignored = set(p for p in git('check-ignore', '--stdin', '-z',
+                             stdin='\0'.join(files).encode()).decode().split('\0') if p)
+
+changed = sorted(p for p in files if p in tracked and digest(files[p]) != digest(os.path.join(repo, p)))
+new = sorted(p for p in files if p not in tracked and p not in ignored)
+gone = sorted(p for p in tracked if p not in files
+              and not p.startswith(('.git', '.mtimes')))
+
+for label, paths in (('alterado', changed), ('novo', new), ('ausente no Seafile', gone)):
+    for p in paths:
+        print(f'{label}: {p}')
+print(f'{os.path.basename(repo)}: {len(changed)} alterados, {len(new)} novos, {len(gone)} ausentes')
+sys.exit(1 if changed or new or gone else 0)

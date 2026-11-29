@@ -23,8 +23,8 @@
 
     - { role: apt-update, tags: [foundational, apt-update] }
     - { role: tailscale, tags: [foundational,  tailscale] }
-    - { role: seafile-client, tags: [foundational, seafile] }
-    - { role: sync-notify, tags: [foundational, sync-notify] }
+    # Notas: clones git do prometheus (substituem seafile-client e sync-notify)
+    - { role: notes-git, tags: [foundational, notes-git] }
     - { role: shell, tags: [foundational,  shell] }
     - { role: babashka, tags: [foundational, babashka] }
     - { role: wifi-networks, tags: [network, wifi-networks], wifi_interface: 'wlan0' }

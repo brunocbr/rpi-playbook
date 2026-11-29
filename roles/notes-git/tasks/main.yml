@@ -1,0 +1,172 @@
+---
+# Notas em clones git do prometheus (substitui seafile-client e sync-notify).
+# Sincronia manual: git pull / git push. Ver README do prometheus-playbook.
+
+#############
+# Acesso    #
+#############
+
+- name: Chave SSH para o servidor git das notas
+  command: "ssh-keygen -q -t ed25519 -N '' -C '{{ ansible_user }}@{{ inventory_hostname_short }} notas' -f {{ notes_git_key }}"
+  args:
+    creates: "{{ notes_git_key }}"
+  become: false
+  tags: [notes-git, notes-key]
+
+- name: Trazer a chave pública (cadastrar em git_authorized_keys do prometheus)
+  fetch:
+    src: "{{ notes_git_key }}.pub"
+    dest: "{{ playbook_dir }}/notes-keys/{{ inventory_hostname_short }}.pub"
+    flat: true
+  become: false
+  tags: [notes-git, notes-key]
+
+- name: Usar a chave das notas com o servidor git
+  blockinfile:
+    path: "{{ home_directory }}/.ssh/config"
+    create: true
+    mode: '0600'
+    marker: "# {mark} notas (ansible notes-git)"
+    block: |
+      Host {{ notes_git_server }}
+        IdentityFile {{ notes_git_key }}
+  become: false
+  tags: [notes-git, notes-key]
+
+- name: Host key do servidor git
+  known_hosts:
+    path: "{{ home_directory }}/.ssh/known_hosts"
+    name: "{{ notes_git_server }}"
+    key: "{{ notes_git_server }} {{ notes_git_host_key }}"
+  become: false
+  tags: [notes-git, notes-key]
+
+- name: Identidade dos commits
+  community.general.git_config:
+    scope: global
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+  loop: "{{ {'user.name': notes_git_name, 'user.email': notes_git_email} | dict2items }}"
+  become: false
+  tags: notes-git
+
+#############
+# Clones    #
+#############
+
+- name: Diretório das notas
+  file:
+    path: "{{ notes_dir }}"
+    state: directory
+    mode: '0755'
+  become: false
+  tags: notes-git
+
+# update: false -- sincronia é manual, o playbook nunca puxa nem sobrescreve
+- name: Clonar os repositórios
+  git:
+    repo: "git@{{ notes_git_server }}:{{ item.key }}.git"
+    dest: "{{ notes_dir }}/{{ item.key }}"
+    update: false
+  loop: "{{ notes_repos | dict2items }}"
+  loop_control: { label: "{{ item.key }}" }
+  register: notes_clones
+  become: false
+  tags: notes-git
+
+- name: Ativar hooks, merge drivers e datas (.githooks/setup)
+  command: sh .githooks/setup
+  args:
+    chdir: "{{ notes_dir }}/{{ item.item.key }}"
+  loop: "{{ notes_clones.results }}"
+  loop_control: { label: "{{ item.item.key }}" }
+  when: item is changed
+  become: false
+  tags: notes-git
+
+#####################
+# Virada do Seafile #
+#####################
+
+- name: Script de comparação Seafile × git
+  copy:
+    src: seafile-diff
+    dest: "{{ home_directory }}/bin/seafile-diff"
+    mode: '0755'
+  become: false
+  tags: notes-git
+
+# A comparação só vale antes da virada, enquanto os links ainda apontam para o Seafile
+- name: Links ainda apontam para o Seafile?
+  stat:
+    path: "{{ home_directory }}/{{ notes_links | first }}"
+  register: notes_link
+  tags: notes-git
+
+- name: Virada pendente
+  set_fact:
+    notes_seafile:
+      stat:
+        exists: "{{ (notes_link.stat.lnk_source | default('')).startswith(notes_seafile_dir | regex_replace('^~', home_directory)) }}"
+  tags: notes-git
+
+# Para antes de trocar os links se houver edição no Seafile que não está no git
+- name: Comparar Seafile com o git
+  command: "{{ home_directory }}/bin/seafile-diff {{ notes_seafile_dir }}/{{ item.value }} {{ notes_dir }}/{{ item.key }}"
+  loop: "{{ notes_repos | dict2items }}"
+  loop_control: { label: "{{ item.key }}" }
+  register: notes_diff
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: notes_seafile.stat.exists and not (notes_skip_seafile_diff | default(false) | bool)
+  become: false
+  tags: notes-git
+
+- name: Seafile e git precisam estar iguais
+  assert:
+    that: notes_diff.results | selectattr('rc', 'defined') | selectattr('rc', '!=', 0) | list | length == 0
+    fail_msg: |
+      Há notas no Seafile diferentes do git. Traga-as para o clone, commite e rode de novo
+      (ou -e notes_skip_seafile_diff=true se as diferenças devem ser descartadas):
+      {% for r in notes_diff.results if r.rc is defined and r.rc != 0 %}
+      {{ r.stdout }}
+      {% endfor %}
+    quiet: true
+  when: notes_seafile.stat.exists
+  tags: notes-git
+
+- name: Links em ~ apontando para os clones
+  file:
+    src: "{{ notes_dir }}/{{ item }}"
+    dest: "{{ home_directory }}/{{ item }}"
+    state: link
+    force: true
+  loop: "{{ notes_links }}"
+  become: false
+  tags: notes-git
+
+# Só esta linha: o ~/.spacemacs de cada Pi tem customizações fora do dotfile.el
+- name: Diário do phi-notes no clone git (~/.spacemacs)
+  replace:
+    path: "{{ home_directory }}/.spacemacs"
+    regexp: '"{{ notes_seafile_dir }}/Diário/"'
+    replace: '"{{ notes_dir }}/diario/"'
+  become: false
+  tags: notes-git
+
+- name: Parar o cliente Seafile (a cópia em ~/seafile fica como reserva)
+  systemd:
+    name: seafile-client
+    state: stopped
+    enabled: false
+  failed_when: false
+  tags: notes-git
+
+# Sem o Seafile, o sync_notify.sh esperaria "synchronized" para sempre a cada boot
+- name: Remover o aviso de sincronia do Seafile no boot
+  cron:
+    name: "Run sync_notify script on reboot"
+    user: "{{ ansible_user }}"
+    state: absent
+  tags: notes-git

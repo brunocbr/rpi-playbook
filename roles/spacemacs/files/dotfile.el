@@ -688,7 +688,7 @@ This function is called at the very end of Spacemacs initialization."
    '(phi-repository-alist
      '(("phi" "/home/brunoc/phi/" "2508")
        ("alpha" "/home/brunoc/alpha/" "7000")
-       ("diário" "/home/brunoc/seafile/Notas/Diário/" nil)))
+       ("diário" "/home/brunoc/Notas/diario/" nil)))
    '(phi-sidebar-display-alist
      '((side . left)
        (window-width . 40)
