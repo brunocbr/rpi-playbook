@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
-"""Compara uma pasta do Seafile com um clone git. Sai com 1 se houver diferença.
+"""Compara uma pasta do Seafile com um clone git das notas.
 
 Uso: seafile-diff <pasta-seafile> <clone-git>
+
 Ignora o que o .gitignore do clone ignora; nomes comparados em NFC.
+Compara datas com o .mtimes do clone para separar:
+  - cópia velha no Seafile (o git tem versão mais nova): pode descartar
+  - edição que só está no Seafile: precisa ir para o git antes da virada
+Sai com 1 se houver algo a trazer para o git.
 """
+import datetime
 import hashlib
 import os
 import subprocess
@@ -22,6 +28,20 @@ def digest(path):
         return hashlib.sha1(f.read()).hexdigest()
 
 
+def day(t):
+    return datetime.datetime.fromtimestamp(t).strftime('%Y-%m-%d %H:%M')
+
+
+mtimes = {}
+try:
+    with open(os.path.join(repo, '.mtimes'), encoding='utf-8') as f:
+        for line in f:
+            p, _, t = line.rstrip('\n').rpartition('\t')
+            if p and t.isdigit():
+                mtimes[p] = int(t)
+except FileNotFoundError:
+    pass
+
 tracked = set(p for p in git('ls-files', '-z').decode().split('\0') if p)
 files = {}
 for root, _, names in os.walk(src):
@@ -32,13 +52,27 @@ for root, _, names in os.walk(src):
 ignored = set(p for p in git('check-ignore', '--stdin', '-z',
                              stdin='\0'.join(files).encode()).decode().split('\0') if p)
 
-changed = sorted(p for p in files if p in tracked and digest(files[p]) != digest(os.path.join(repo, p)))
-new = sorted(p for p in files if p not in tracked and p not in ignored)
-gone = sorted(p for p in tracked if p not in files
-              and not p.startswith(('.git', '.mtimes')))
+stale, newer, only = [], [], []
+for p in sorted(files):
+    if p in ignored:
+        continue
+    t_sf = os.stat(files[p]).st_mtime
+    if p not in tracked:
+        only.append(f'{day(t_sf)}  {p}')
+    elif digest(files[p]) != digest(os.path.join(repo, p)):
+        t_git = mtimes.get(p, os.stat(os.path.join(repo, p)).st_mtime)
+        line = f'Seafile {day(t_sf)}, git {day(t_git)}  {p}'
+        (newer if t_sf > t_git + 1 else stale).append(line)
+gone = [p for p in tracked if p not in files and not p.startswith(('.git', '.mtimes'))]
 
-for label, paths in (('alterado', changed), ('novo', new), ('ausente no Seafile', gone)):
-    for p in paths:
-        print(f'{label}: {p}')
-print(f'{os.path.basename(repo)}: {len(changed)} alterados, {len(new)} novos, {len(gone)} ausentes')
-sys.exit(1 if changed or new or gone else 0)
+for label, lines in (('TRAZER PARA O GIT (editado no Seafile)', newer),
+                     ('TRAZER PARA O GIT? (só no Seafile)', only),
+                     ('descartável (Seafile desatualizado)', stale)):
+    if lines:
+        print(f'{label}:')
+        for line in lines:
+            print(f'  {line}')
+name = os.path.basename(os.path.normpath(repo))
+print(f'{name}: {len(newer)} editados no Seafile, {len(only)} só no Seafile, '
+      f'{len(stale)} desatualizados, {len(gone)} ausentes no Seafile')
+sys.exit(1 if newer or only else 0)
