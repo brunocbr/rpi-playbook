@@ -84,6 +84,36 @@
   become: false
   tags: notes-git
 
+################
+# Pull no boot #
+################
+
+# 0700: o script leva os tokens do Pushover
+- name: Script de pull no boot
+  template:
+    src: notes-pull.j2
+    dest: "{{ home_directory }}/bin/notes-pull"
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: '0700'
+  tags: [notes-git, notes-pull]
+
+- name: Serviço de pull no boot
+  template:
+    src: notes-pull.service.j2
+    dest: /etc/systemd/system/notes-pull.service
+    mode: '0644'
+  register: notes_pull_unit
+  tags: [notes-git, notes-pull]
+
+# Só habilita: roda no próximo boot (systemctl start notes-pull para rodar agora)
+- name: Habilitar pull no boot
+  systemd:
+    name: notes-pull
+    enabled: true
+    daemon_reload: "{{ notes_pull_unit is changed }}"
+  tags: [notes-git, notes-pull]
+
 #####################
 # Virada do Seafile #
 #####################

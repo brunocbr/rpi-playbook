@@ -1,0 +1,47 @@
+#!/bin/bash
+# {{ ansible_managed }}
+# git pull das notas no boot (equivalente à sincronização inicial do Seafile).
+# Só fast-forward: nunca faz merge nem push; divergência ou conflito só é avisado.
+export GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=10"
+dir="{{ notes_dir }}"
+repos=({% for r in notes_repos %}{{ r }} {% endfor %})
+
+# Rede e tailnet podem demorar a subir depois do boot
+for i in $(seq 1 30); do
+  git -C "$dir/${repos[0]}" ls-remote -q origin HEAD >/dev/null 2>&1 && break
+  sleep 10
+done
+
+lines=() failed=0
+for r in "${repos[@]}"; do
+  if ! cd "$dir/$r" 2>/dev/null; then
+    lines+=("$r: sem clone"); failed=1; continue
+  fi
+  before=$(git rev-parse HEAD)
+  if out=$(git pull -q --ff-only 2>&1); then
+    n=$(git rev-list --count "$before"..HEAD)
+    if [ "$n" -gt 0 ]; then lines+=("$r: +$n commits"); else lines+=("$r: em dia"); fi
+  else
+    lines+=("$r: FALHOU - $(printf '%s\n' "$out" | grep -v '^hint:' | head -1)"); failed=1
+  fi
+  # avisos do hook post-merge (ID repetido)
+  while IFS= read -r l; do lines+=("  $l"); done < <(printf '%s\n' "$out" | grep -E '^(AVISO|  )')
+  ahead=$(git rev-list --count origin/main..HEAD 2>/dev/null || echo 0)
+  dirty=$(git status --porcelain | wc -l)
+  [ "$ahead" -gt 0 ] && lines+=("  $ahead commit(s) local(is) por enviar")
+  [ "$dirty" -gt 0 ] && lines+=("  $dirty arquivo(s) não commitado(s)")
+done
+
+if [ $failed = 0 ]; then title="notas atualizadas"; else title="FALHA ao atualizar notas"; fi
+msg="$(hostname): $title
+$(printf '%s\n' "${lines[@]}")"
+echo "$msg"
+{% if pushover_app_token is defined and pushover_user_key is defined %}
+
+curl -s --max-time 10 \
+  --form-string "token={{ pushover_app_token }}" \
+  --form-string "user={{ pushover_user_key }}" \
+  --form-string "message=$msg" \
+  https://api.pushover.net/1/messages.json >/dev/null
+{% endif %}
+exit $failed
